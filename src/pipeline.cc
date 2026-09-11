@@ -67,6 +67,7 @@ Pipeline::~Pipeline() = default;
 
 std::unique_ptr<Pipeline> Pipeline::Clone() const {
   auto clone = std::make_unique<Pipeline>(pipeline_type_);
+  clone->pipeline_cache_data_ = pipeline_cache_data_;
   clone->shaders_ = shaders_;
   clone->color_attachments_ = color_attachments_;
   clone->vertex_buffers_ = vertex_buffers_;

@@ -35,6 +35,9 @@ namespace amber {
 
 enum class PipelineType { kCompute = 0, kGraphics, kRayTracing };
 
+/// Fwd declare PipelineCacheData to avoid circular dependency with Script.
+class PipelineCacheData;
+
 /// Stores all information related to a pipeline.
 class Pipeline {
  public:
@@ -246,6 +249,16 @@ class Pipeline {
 
   void SetName(const std::string& name) { name_ = name; }
   const std::string& GetName() const { return name_; }
+
+  /// Select the pipeline-cache data associated with this pipeline.
+  void SetPipelineCacheData(PipelineCacheData* cache_data) {
+    pipeline_cache_data_ = cache_data;
+  }
+
+  /// Returns the selected pipeline-cache data or nullptr if none is selected.
+  PipelineCacheData* GetPipelineCacheData() const {
+    return pipeline_cache_data_;
+  }
 
   void SetFramebufferWidth(uint32_t fb_width) {
     fb_width_ = fb_width;
@@ -569,6 +582,7 @@ class Pipeline {
 
   PipelineType pipeline_type_ = PipelineType::kCompute;
   std::string name_;
+  PipelineCacheData* pipeline_cache_data_ = nullptr;
   std::vector<ShaderInfo> shaders_;
   std::vector<TLASInfo> tlases_;
   std::vector<BufferInfo> color_attachments_;

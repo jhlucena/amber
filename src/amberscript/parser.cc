@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <string>
@@ -355,6 +356,8 @@ Result Parser::Parse(const std::string& data) {
       r = ParseImage();
     } else if (tok == "INSTANCE_EXTENSION") {
       r = ParseInstanceExtension();
+    } else if (tok == "PIPELINE_CACHE") {
+      r = ParsePipelineCache();
     } else if (tok == "PIPELINE") {
       r = ParsePipelineBlock();
     } else if (tok == "REPEAT") {
@@ -669,6 +672,65 @@ Result Parser::ParseShaderBlock() {
   return ValidateEndOfStatement("END");
 }
 
+Result Parser::ParsePipelineCache() {
+  auto token = tokenizer_->NextToken();
+
+  // No token was provided after PIPELINE_CACHE.
+  if (token->IsEOL() || token->IsEOS()) {
+    return Result("PIPELINE_CACHE missing name");
+  }
+
+  // A token was provided, but it cannot be used as a cache name.
+  if (!token->IsIdentifier()) {
+    return Result("invalid token when looking for pipeline cache name");
+  }
+
+  const std::string name = token->AsString();
+
+  if (script_->GetPipelineCacheData(name)) {
+    return Result("duplicate pipeline cache name provided");
+  }
+
+  token = tokenizer_->NextToken();
+  if (!token->IsIdentifier() || token->AsString() != "FILE") {
+    return Result("PIPELINE_CACHE expected FILE");
+  }
+
+  token = tokenizer_->NextToken();
+  if (!token->IsIdentifier() && !token->IsString()) {
+    return Result("PIPELINE_CACHE missing file path");
+  }
+
+  const std::string file_path = token->AsString();
+  Result r = ValidateEndOfStatement("PIPELINE_CACHE command");
+  if (!r.IsSuccess()) {
+    return r;
+  }
+
+  if (!delegate_) {
+    return Result("missing delegate for loading pipeline cache file");
+  }
+
+  std::vector<char> buffer;
+  r = delegate_->LoadFile(file_path, &buffer);
+  if (!r.IsSuccess()) {
+    return r;
+  }
+
+  if (buffer.empty()) {
+    return Result("pipeline cache file is empty: " + file_path);
+  }
+
+  std::vector<uint8_t> cache_data(buffer.size());
+  std::memcpy(cache_data.data(), buffer.data(), buffer.size());
+
+  auto cache = std::make_unique<PipelineCacheData>(name);
+  cache->SetFilePath(file_path);
+  cache->SetData(std::move(cache_data));
+
+  return script_->AddPipelineCacheData(std::move(cache));
+}
+
 Result Parser::ParsePipelineBlock() {
   auto token = tokenizer_->NextToken();
   if (!token->IsIdentifier()) {
@@ -701,6 +763,7 @@ Result Parser::ParsePipelineBlock() {
 Result Parser::ParsePipelineBody(const std::string& cmd_name,
                                  std::unique_ptr<Pipeline> pipeline) {
   std::unique_ptr<Token> token;
+  bool pipeline_cache_seen_in_block = false;
   for (token = tokenizer_->NextToken(); !token->IsEOS();
        token = tokenizer_->NextToken()) {
     if (token->IsEOL()) {
@@ -756,6 +819,13 @@ Result Parser::ParsePipelineBody(const std::string& cmd_name,
       r = ParseMaxRayRecursionDepth(pipeline.get());
     } else if (tok == "FLAGS") {
       r = ParseFlags(pipeline.get());
+    } else if (tok == "USE_PIPELINE_CACHE") {
+      if (pipeline_cache_seen_in_block) {
+        return Result(
+            "multiple USE_PIPELINE_CACHE commands in one pipeline block");
+      }
+      pipeline_cache_seen_in_block = true;
+      r = ParseUsePipelineCache(pipeline.get());
     } else if (tok == "USE_LIBRARY") {
       r = ParseUseLibrary(pipeline.get());
     } else {
@@ -776,6 +846,27 @@ Result Parser::ParsePipelineBody(const std::string& cmd_name,
   }
 
   return ValidateEndOfStatement("END");
+}
+
+Result Parser::ParseUsePipelineCache(Pipeline* pipeline) {
+  auto token = tokenizer_->NextToken();
+  if (!token->IsIdentifier()) {
+    return Result("USE_PIPELINE_CACHE missing cache name");
+  }
+
+  const std::string name = token->AsString();
+  auto* cache = script_->GetPipelineCacheData(token->AsString());
+  if (!cache) {
+    return Result("unknown pipeline cache: " + name);
+  }
+
+  Result r = ValidateEndOfStatement("USE_PIPELINE_CACHE command");
+  if (!r.IsSuccess()) {
+    return r;
+  }
+
+  pipeline->SetPipelineCacheData(cache);
+  return {};
 }
 
 Result Parser::ParsePipelineAttach(Pipeline* pipeline) {
@@ -2952,8 +3043,7 @@ Result Parser::ParseBufferInitializerFill(Buffer* buffer,
   }
 
   auto fmt = buffer->GetFormat();
-  bool is_float_data =
-      fmt->IsFloat16() || fmt->IsFloat32() || fmt->IsFloat64();
+  bool is_float_data = fmt->IsFloat16() || fmt->IsFloat32() || fmt->IsFloat64();
 
   // Inflate the size because our items are multi-dimensional.
   size_in_items = size_in_items * fmt->InputNeededPerElement();

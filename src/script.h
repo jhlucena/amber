@@ -32,6 +32,7 @@
 #include "src/engine.h"
 #include "src/format.h"
 #include "src/pipeline.h"
+#include "src/pipeline_cache_data.h"
 #include "src/sampler.h"
 #include "src/shader.h"
 #include "src/virtual_file_store.h"
@@ -100,6 +101,25 @@ class Script : public RecipeImpl {
   /// Retrieves a list of all pipelines.
   const std::vector<std::unique_ptr<Pipeline>>& GetPipelines() const {
     return pipelines_;
+  }
+
+  /// Adds |cache| to the list of known pipeline caches. The cache must have a
+  /// unique name within the script.
+  Result AddPipelineCacheData(std::unique_ptr<PipelineCacheData> cache) {
+    if (name_to_pipeline_cache_data_.count(cache->GetName()) > 0) {
+      return Result("duplicate pipeline cache name provided");
+    }
+
+    pipeline_cache_data_.push_back(std::move(cache));
+    name_to_pipeline_cache_data_[pipeline_cache_data_.back()->GetName()] =
+        pipeline_cache_data_.back().get();
+    return {};
+  }
+
+  /// Retrieves the pipeline-cache data with |name|, or nullptr if not found.
+  PipelineCacheData* GetPipelineCacheData(const std::string& name) const {
+    auto it = name_to_pipeline_cache_data_.find(name);
+    return it == name_to_pipeline_cache_data_.end() ? nullptr : it->second;
   }
 
   /// Adds |shader| to the list of known shaders. The |shader| must have a
@@ -392,6 +412,7 @@ class Script : public RecipeImpl {
   std::map<std::string, Buffer*> name_to_buffer_;
   std::map<std::string, Sampler*> name_to_sampler_;
   std::map<std::string, Pipeline*> name_to_pipeline_;
+  std::map<std::string, PipelineCacheData*> name_to_pipeline_cache_data_;
   std::map<std::string, BLAS*> name_to_blas_;
   std::map<std::string, TLAS*> name_to_tlas_;
   std::map<std::string, std::unique_ptr<type::Type>> name_to_type_;
@@ -400,6 +421,7 @@ class Script : public RecipeImpl {
   std::vector<std::unique_ptr<Buffer>> buffers_;
   std::vector<std::unique_ptr<Sampler>> samplers_;
   std::vector<std::unique_ptr<Pipeline>> pipelines_;
+  std::vector<std::unique_ptr<PipelineCacheData>> pipeline_cache_data_;
   std::vector<std::unique_ptr<BLAS>> blases_;
   std::vector<std::unique_ptr<TLAS>> tlases_;
   std::vector<std::unique_ptr<type::Type>> types_;

@@ -60,6 +60,7 @@ class Parser : public amber::Parser {
   Result ParseBufferInitializerData(Buffer*);
   Result ParseBufferInitializerFile(Buffer*);
   Result ParseShaderBlock();
+  Result ParsePipelineCache();
   Result ParsePipelineBlock();
   Result ParsePipelineAttach(Pipeline*);
   Result ParsePipelineShaderOptimizations(Pipeline*);
@@ -77,6 +78,7 @@ class Parser : public amber::Parser {
   Result ParsePipelineStencil(Pipeline* pipeline);
   Result ParsePipelineBlend(Pipeline* pipeline);
   Result ParsePipelineShaderGroup(Pipeline* pipeline);
+  Result ParseUsePipelineCache(Pipeline* pipeline);
   Result ParseRun();
   Result ParseClear();
   Result ParseClearColor();

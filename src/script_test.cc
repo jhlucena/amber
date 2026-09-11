@@ -219,6 +219,43 @@ TEST_F(ScriptTest, GetPipelines) {
   EXPECT_EQ(ptr2, pipelines[1].get());
 }
 
+// TEST new PipelineCacheData functionality.
+// AddPipelineCacheData, GetPipelineCacheData, and duplicate name detection.
+TEST_F(ScriptTest, AddAndGetPipelineCacheData) {
+  Script script;
+  std::vector<uint8_t> data = {0x00, 0x7f, 0x80, 0xff};
+
+  auto cache = std::make_unique<PipelineCacheData>("cache");
+  cache->SetFilePath("cache/test.bin");
+  cache->SetData(std::move(data));
+  auto* cache_ptr = cache.get();
+
+  Result r = script.AddPipelineCacheData(std::move(cache));
+  ASSERT_TRUE(r.IsSuccess()) << r.Error();
+
+  EXPECT_EQ(cache_ptr, script.GetPipelineCacheData("cache"));
+  EXPECT_EQ("cache/test.bin", cache_ptr->GetFilePath());
+  EXPECT_EQ((std::vector<uint8_t>{0x00, 0x7f, 0x80, 0xff}),
+            cache_ptr->GetData());
+}
+
+TEST_F(ScriptTest, AddDuplicatePipelineCacheData) {
+  Script script;
+
+  Result r =
+      script.AddPipelineCacheData(std::make_unique<PipelineCacheData>("cache"));
+  ASSERT_TRUE(r.IsSuccess()) << r.Error();
+
+  r = script.AddPipelineCacheData(std::make_unique<PipelineCacheData>("cache"));
+  ASSERT_FALSE(r.IsSuccess());
+  EXPECT_EQ("duplicate pipeline cache name provided", r.Error());
+}
+
+TEST_F(ScriptTest, GetMissingPipelineCacheData) {
+  Script script;
+  EXPECT_EQ(nullptr, script.GetPipelineCacheData("missing"));
+}
+
 TEST_F(ScriptTest, AddBuffer) {
   auto buffer = std::make_unique<Buffer>();
   buffer->SetName("my_buffer");
